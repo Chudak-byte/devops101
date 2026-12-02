@@ -1,0 +1,60 @@
+# Canonical lab machine for the "Systems administration" module.
+#
+# This is Track A (local Vagrant + VirtualBox). It builds the SAME Ubuntu 24.04
+# baseline as the EC2 track (Track B), so every command in the module works
+# identically no matter which track you picked.
+#
+# Usage:
+#   vagrant up          # create / start the lab machine
+#   vagrant ssh         # get a shell inside it
+#   vagrant halt        # stop it (keeps the disk — reuse it next lesson)
+#   vagrant destroy     # full teardown (only at the END of the module)
+#
+# Web apps are reachable from your host browser via the forwarded ports below:
+#   http://localhost:8080   -> web server on guest :80   (WordPress / nginx)
+#   http://localhost:8000   -> Flask/gunicorn on guest :8000 (direct)
+#   http://localhost:3000   -> Grafana        (Observability lesson)
+#   http://localhost:9090   -> Prometheus     (Observability lesson)
+#   http://localhost:9100   -> Node Exporter  (Observability lesson)
+
+Vagrant.configure("2") do |config|
+  # Bento is the maintained community box set — Canonical stopped publishing
+  # official ubuntu/* Vagrant boxes. bento/ubuntu-24.04 is multi-arch: on Apple
+  # Silicon the UTM (vagrant_utm) and Parallels providers get the arm64 build
+  # automatically; with the QEMU provider use "perk/ubuntu-24.04-arm64" — see
+  # the Virtualization module, Vagrant lesson.
+  config.vm.box = "bento/ubuntu-24.04"
+  config.vm.hostname = "devops-lab"
+
+  # First boot needs room to expand the disk and finish cloud-init
+  config.vm.boot_timeout = 600
+
+  # host -> guest port forwards (auto_correct picks a free host port on clash)
+  config.vm.network "forwarded_port", guest: 22,   host: 2222, id: "ssh", auto_correct: true
+  config.vm.network "forwarded_port", guest: 80,   host: 8080, auto_correct: true
+  config.vm.network "forwarded_port", guest: 8000, host: 8000, auto_correct: true
+
+  # Private network: lets a second VM (the Migration lesson's target,
+  # 192.168.56.20) reach this one and be reached from it
+  config.vm.network "private_network", ip: "192.168.56.10"
+
+  # Observability lesson — reach the Prometheus/Grafana stack from the host browser
+  config.vm.network "forwarded_port", guest: 3000, host: 3000, auto_correct: true # Grafana
+  config.vm.network "forwarded_port", guest: 9090, host: 9090, auto_correct: true # Prometheus
+  config.vm.network "forwarded_port", guest: 9100, host: 9100, auto_correct: true # Node Exporter
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.name   = "devops-lab"
+    vb.memory = 2048
+    vb.cpus   = 1
+  end
+
+  # --- Optional: extra disk for the "Disks, mounts & filesystems" lesson ---
+  # Uncomment this block when that lesson asks you to attach a second disk.
+  # It is the local equivalent of "attach an EBS volume" on EC2. After
+  # `vagrant reload`, the new disk shows up as /dev/sdb inside the guest.
+  # Commenting it out again and reloading DELETES the disk and its data:
+  # Vagrant removes disks it created once they leave this file.
+  #
+  # config.vm.disk :disk, size: "2GB", name: "extra"
+end
