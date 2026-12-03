@@ -1,0 +1,15 @@
+vagrant@devops-lab:~$ sudo cat /etc/systemd/system/heartbeat.service
+[Unit]
+Description=Heartbeat monitoring background service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/heartbeat.sh
+User=vagrant
+WorkingDirectory=/home/vagrant
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
