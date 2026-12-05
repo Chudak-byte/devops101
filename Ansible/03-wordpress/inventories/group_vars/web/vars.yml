@@ -1,0 +1,7 @@
+---
+mysql_root_password: "change-me"
+wp_db_password: "change-me-wp"
+wp_admin_password: "change-me-admin"
+
+wp_site_title: "Artem WP Lab"
+wp_server_admin: "ops@example.com"

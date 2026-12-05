@@ -1,0 +1,18 @@
+<?php
+define( 'DB_NAME', '{{ wp_db_name }}' );
+define( 'DB_USER', '{{ wp_db_user }}' );
+define( 'DB_PASSWORD', '{{ wp_db_password }}' );
+define( 'DB_HOST', '{{ wp_db_host | default("localhost") }}' );
+define( 'DB_CHARSET', 'utf8mb4' );
+define( 'DB_COLLATE', '' );
+{% if wp_auth_keys is defined %}
+{{ wp_auth_keys }}
+{% else %}
+/* TODO: Provide unique auth keys & salts via vars. */
+{% endif %}
+$table_prefix = '{{ wp_table_prefix | default("wp_") }}';
+define( 'WP_DEBUG', {{ (wp_debug | default(false)) | ternary('true','false') }} );
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
+require_once ABSPATH . 'wp-settings.php';

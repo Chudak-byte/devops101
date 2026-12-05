@@ -1,0 +1,6 @@
+---
+- name: WordPress host(s)
+  hosts: web
+  become: true
+  roles:
+    - wordpress

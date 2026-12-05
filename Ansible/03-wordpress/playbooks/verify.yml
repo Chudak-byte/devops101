@@ -1,0 +1,24 @@
+---
+- name: Verify WordPress stack
+  hosts: web
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Check WordPress login page over HTTP on target host
+      ansible.builtin.uri:
+        url: http://localhost/wp-login.php
+        status_code: 200
+        return_content: false
+
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Assert apache2 and mariadb services are running
+      ansible.builtin.assert:
+        that:
+          - "'apache2.service' in ansible_facts.services"
+          - "ansible_facts.services['apache2.service'].state == 'running'"
+          - "'mariadb.service' in ansible_facts.services"
+          - "ansible_facts.services['mariadb.service'].state == 'running'"
+        fail_msg: "Expected apache2.service and mariadb.service to be running"

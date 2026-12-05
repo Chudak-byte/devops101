@@ -1,0 +1,167 @@
+---
+# --- Users & groups -----------------------------------------------------
+- name: Ensure web group exists
+  ansible.builtin.group:
+    name: www-data
+    state: present
+
+- name: Ensure web user exists
+  ansible.builtin.user:
+    name: www-data
+    group: www-data
+    shell: /usr/sbin/nologin
+    system: true
+
+# --- Packages & services --------------------------------------------------
+- name: Refresh the apt cache (at most once an hour)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts.os_family == "Debian"
+
+- name: Install Apache, PHP, and MariaDB (Debian/Ubuntu)
+  ansible.builtin.package:
+    name:
+      - apache2
+      - php
+      - libapache2-mod-php
+      - php-mysql
+      - mariadb-server
+      - unzip
+      - curl
+      - acl
+    state: present
+  notify: Restart Apache
+
+- name: Ensure services are enabled and running
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - apache2
+    - mariadb
+
+# --- Apache configuration (serve WordPress) -------------------------------
+- name: Enable Apache rewrite module (permalinks)
+  ansible.builtin.command: a2enmod rewrite
+  args:
+    creates: /etc/apache2/mods-enabled/rewrite.load
+  notify: Restart Apache
+
+- name: Ensure index.php takes precedence (DirectoryIndex)
+  ansible.builtin.lineinfile:
+    path: /etc/apache2/mods-available/dir.conf
+    regexp: '^\s*DirectoryIndex'
+    line: 'DirectoryIndex index.php index.html index.cgi index.pl index.xhtml index.htm'
+    backup: yes
+  notify: Restart Apache
+
+- name: Create WordPress vhost with .htaccess allowed
+  ansible.builtin.template:
+    src: wordpress.conf.j2
+    dest: /etc/apache2/sites-available/wordpress.conf
+    mode: "0644"
+  notify: Reload Apache
+
+- name: Enable WordPress site
+  ansible.builtin.command: a2ensite wordpress
+  args:
+    creates: /etc/apache2/sites-enabled/wordpress.conf
+  notify: Restart Apache
+
+- name: Disable default Apache site (avoid default landing page)
+  ansible.builtin.command: a2dissite 000-default
+  args:
+    removes: /etc/apache2/sites-enabled/000-default.conf
+  notify: Restart Apache
+
+# --- MariaDB / MySQL setup -------------------------------------------------
+- name: Ensure MySQL Python driver is present (for community.mysql)
+  ansible.builtin.package:
+    name: python3-pymysql
+    state: present
+
+- name: Ensure MariaDB root has a password configured
+  community.mysql.mysql_user:
+    name: root
+    host: localhost
+    password: "{{ mysql_root_password }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+
+- name: Create WordPress database
+  community.mysql.mysql_db:
+    name: "{{ wp_db_name }}"
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+
+- name: Create WordPress DB user with privileges
+  community.mysql.mysql_user:
+    name: "{{ wp_db_user }}"
+    password: "{{ wp_db_password }}"
+    priv: "{{ wp_db_name }}.*:ALL"
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+
+# --- WordPress files ------------------------------------------------------
+- name: Download WordPress (pinned version, checksum verified)
+  ansible.builtin.get_url:
+    url: "https://wordpress.org/wordpress-{{ wp_version }}.zip"
+    dest: "/tmp/wordpress-{{ wp_version }}.zip"
+    checksum: "sha1:{{ wp_zip_sha1 }}"
+    mode: "0644"
+
+- name: Unpack WordPress
+  ansible.builtin.unarchive:
+    src: "/tmp/wordpress-{{ wp_version }}.zip"
+    dest: /var/www/html/
+    remote_src: true
+    creates: /var/www/html/wordpress
+
+- name: Ensure WordPress directory ownership
+  ansible.builtin.file:
+    path: /var/www/html/wordpress
+    state: directory
+    recurse: true
+    owner: www-data
+    group: www-data
+
+- name: Render wp-config.php
+  ansible.builtin.template:
+    src: wp-config.php.j2
+    dest: /var/www/html/wordpress/wp-config.php
+    owner: www-data
+    group: www-data
+    mode: "0640"
+
+# --- Finish the install from the CLI --------------------------------------
+- name: Install wp-cli (pinned release, checksum verified)
+  ansible.builtin.get_url:
+    url: "https://github.com/wp-cli/wp-cli/releases/download/v{{ wp_cli_version }}/wp-cli-{{ wp_cli_version }}.phar"
+    checksum: "sha512:https://github.com/wp-cli/wp-cli/releases/download/v{{ wp_cli_version }}/wp-cli-{{ wp_cli_version }}.phar.sha512"
+    dest: /usr/local/bin/wp
+    mode: "0755"
+
+- name: Check whether WordPress is already installed
+  ansible.builtin.command: wp core is-installed --path=/var/www/html/wordpress
+  become_user: www-data
+  register: wp_installed
+  changed_when: false
+  failed_when: wp_installed.rc not in [0, 1]
+
+- name: Create the site and the admin account (no public wizard)
+  ansible.builtin.command: >
+    wp core install
+    --path=/var/www/html/wordpress
+    --url="{{ wp_site_url }}"
+    --title="{{ wp_site_title }}"
+    --admin_user="{{ wp_admin_user }}"
+    --admin_password="{{ wp_admin_password }}"
+    --admin_email="{{ wp_admin_email }}"
+    --skip-email
+  become_user: www-data
+  no_log: true
+  when: wp_installed.rc != 0

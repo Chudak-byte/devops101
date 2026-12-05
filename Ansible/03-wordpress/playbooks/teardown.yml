@@ -1,0 +1,116 @@
+---
+- name: Teardown WordPress stack
+  hosts: web
+  become: true
+
+  vars:
+    wp_dir: /var/www/html/wordpress
+    wp_db_name: wordpress
+    wp_db_user: wpuser
+    remove_packages: false
+    use_socket_admin: "{{ (mysql_root_password is not defined) or (mysql_root_password | length == 0) }}"
+
+  pre_tasks:
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Ensure MySQL python driver is present when needed
+      ansible.builtin.package:
+        name: python3-pymysql
+        state: present
+
+    - name: Detect MySQL socket path (common locations)
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /run/mysqld/mysqld.sock
+        - /var/run/mysqld/mysqld.sock
+      register: mysql_sock_checks
+      when: use_socket_admin | bool
+
+    - name: Set mysql_socket fact
+      ansible.builtin.set_fact:
+        mysql_socket: >-
+          {{ (mysql_sock_checks.results
+              | selectattr('stat.exists')
+              | map(attribute='stat.path')
+              | list)[0] | default('/run/mysqld/mysqld.sock') }}
+      when: use_socket_admin | bool
+
+  tasks:
+    - name: Disable WordPress site (ignore if already disabled)
+      ansible.builtin.command: a2dissite wordpress
+      args:
+        removes: /etc/apache2/sites-enabled/wordpress.conf
+      register: a2dissite_result
+      changed_when: a2dissite_result.rc == 0
+      failed_when: false
+      notify: Reload Apache
+      when: "'apache2.service' in ansible_facts.services"
+
+    - name: Remove WordPress vhost file
+      ansible.builtin.file:
+        path: /etc/apache2/sites-available/wordpress.conf
+        state: absent
+      notify: Reload Apache
+      when: "'apache2.service' in ansible_facts.services"
+
+    - name: Remove WordPress directory
+      ansible.builtin.file:
+        path: "{{ wp_dir }}"
+        state: absent
+
+    - name: Drop WordPress DB (socket admin)
+      community.mysql.mysql_db:
+        name: "{{ wp_db_name }}"
+        state: absent
+        check_implicit_admin: true
+        login_unix_socket: "{{ mysql_socket }}"
+      when: use_socket_admin | bool
+
+    - name: Drop WordPress DB user (socket admin)
+      community.mysql.mysql_user:
+        name: "{{ wp_db_user }}"
+        state: absent
+        check_implicit_admin: true
+        login_unix_socket: "{{ mysql_socket }}"
+      when: use_socket_admin | bool
+
+    - name: Drop WordPress DB (password admin)
+      community.mysql.mysql_db:
+        name: "{{ wp_db_name }}"
+        state: absent
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+      when: not use_socket_admin | bool
+
+    - name: Drop WordPress DB user (password admin)
+      community.mysql.mysql_user:
+        name: "{{ wp_db_user }}"
+        state: absent
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+      when: not use_socket_admin | bool
+
+    - name: Remove web/db packages (optional)
+      ansible.builtin.package:
+        name:
+          - apache2
+          - php
+          - libapache2-mod-php
+          - php-mysql
+          - mariadb-server
+          - unzip
+          - curl
+        state: absent
+      when: remove_packages | bool
+
+  handlers:
+    - name: Reload Apache
+      ansible.builtin.service:
+        name: apache2
+        state: reloaded
+      when:
+        - "'apache2.service' in ansible_facts.services"
+        - ansible_facts.services['apache2.service'].state == 'running'
+      ignore_errors: true
