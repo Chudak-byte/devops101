@@ -142,7 +142,7 @@ localhost | CHANGED | rc=0 >>
 # file: srv/shared
 # owner: root
 # group: devteam
-# flags: -s-
+## flags: -s-
 user::rwx
 group::rwx
 other::---
