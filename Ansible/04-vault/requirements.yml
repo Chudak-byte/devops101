@@ -1,0 +1,5 @@
+---
+collections:
+  - name: prometheus.prometheus
+    version: "0.30.2"   # exact pin: what you tested is what CI installs; bump on purpose
+roles: []              # a Galaxy role pins the same way: {name: geerlingguy.mysql, version: "4.3.4"}
