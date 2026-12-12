@@ -1,0 +1,34 @@
+---
+prerun: false
+
+dependency:
+  name: galaxy
+
+driver:
+  name: default
+  options:
+    managed: false
+
+platforms:
+  - name: ec2-54-197-161-164.compute-1.amazonaws.com
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+    ANSIBLE_PRIVATE_KEY_FILE: ${MOLECULE_PROJECT_DIRECTORY}/../../../../key-lab-devops101.pem
+  playbooks:
+    converge: converge.yml
+  inventory:
+    hosts:
+      all:
+        hosts:
+          ec2-54-197-161-164.compute-1.amazonaws.com:
+            ansible_host: ec2-54-197-161-164.compute-1.amazonaws.com
+            ansible_user: ubuntu
+
+verifier:
+  name: testinfra
+  options:
+    verbose: true
+    ssh-identity-file: ${MOLECULE_PROJECT_DIRECTORY}/../../../../key-lab-devops101.pem

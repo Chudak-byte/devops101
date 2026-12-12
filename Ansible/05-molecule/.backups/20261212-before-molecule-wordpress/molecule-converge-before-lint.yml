@@ -1,0 +1,65 @@
+---
+- name: Converge WordPress on the EC2 target
+  hosts: all
+  become: true
+  vars_files:
+    - ../../../../inventories/group_vars/web/vars.yml
+  pre_tasks:
+    - name: Create a protected timestamped backup directory
+      ansible.builtin.file:
+        path: /root/ansible-backups/wordpress-before-molecule
+        state: directory
+        mode: "0700"
+
+    - name: Check for an existing WordPress directory
+      ansible.builtin.stat:
+        path: /var/www/html/wordpress
+      register: existing_wordpress
+
+    - name: Check for an existing WordPress backup
+      ansible.builtin.stat:
+        path: /root/ansible-backups/wordpress-before-molecule/wordpress.tar.gz
+      register: wordpress_backup
+
+    - name: Back up existing WordPress files before convergence
+      ansible.builtin.archive:
+        path: /var/www/html/wordpress
+        dest: /root/ansible-backups/wordpress-before-molecule/wordpress.tar.gz
+        format: gz
+      when:
+        - existing_wordpress.stat.exists
+        - not wordpress_backup.stat.exists
+
+    - name: Check for an existing MariaDB service
+      ansible.builtin.service_facts:
+
+    - name: Check for an existing database backup
+      ansible.builtin.stat:
+        path: /root/ansible-backups/wordpress-before-molecule/all-databases.sql
+      register: database_backup
+
+    - name: Back up all MariaDB databases before convergence
+      ansible.builtin.command:
+        argv:
+          - mariadb-dump
+          - --all-databases
+          - --single-transaction
+          - --result-file=/root/ansible-backups/wordpress-before-molecule/all-databases.sql
+      when:
+        - "'mariadb.service' in ansible_facts.services"
+        - ansible_facts.services['mariadb.service'].state == 'running'
+        - not database_backup.stat.exists
+      register: database_dump
+      changed_when: true
+      no_log: true
+
+    - name: Restrict database backup permissions
+      ansible.builtin.file:
+        path: /root/ansible-backups/wordpress-before-molecule/all-databases.sql
+        owner: root
+        group: root
+        mode: "0600"
+      when: database_backup.stat.exists or database_dump.changed
+
+  roles:
+    - wordpress

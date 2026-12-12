@@ -1,0 +1,11 @@
+<VirtualHost *:80>
+    ServerName {{ wp_site_url | default(inventory_hostname) }}
+    ServerAdmin {{ wp_server_admin | default('webmaster@localhost') }}
+    DocumentRoot /var/www/html/wordpress
+    <Directory /var/www/html/wordpress>
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog ${APACHE_LOG_DIR}/wordpress_error.log
+    CustomLog ${APACHE_LOG_DIR}/wordpress_access.log combined
+</VirtualHost>

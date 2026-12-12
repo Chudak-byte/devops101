@@ -1,0 +1,10 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+
+  vars:
+    prometheus_web_listen_address: "127.0.0.1:9090"   # loopback, as in «Collections, Ansible Vault»
+
+  roles:
+    - role: roles   # your role under tes
