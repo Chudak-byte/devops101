@@ -1,3 +1,77 @@
+# HTTPbin
+
+1. GET
+
+```text
+curl https://httpbin.org/get
+"method": "GET"
+"url": "https://httpbin.org/get"
+```
+
+2. POST
+
+```text
+curl -X POST https://httpbin.org/post -H "Content-Type: application/json" -d '{"name": "John", "age": 30}'
+"method": "POST"
+"json": {"age": 30, "name": "John"}
+```
+
+3. PUT
+
+```text
+curl -X PUT https://httpbin.org/put -d "sample data"
+"method": "PUT"
+"form": {"sample data": ""}
+```
+
+4. DELETE
+
+```text
+curl -X DELETE https://httpbin.org/delete
+"method": "DELETE"
+"url": "https://httpbin.org/delete"
+```
+
+5. Власний заголовок
+
+```text
+curl https://httpbin.org/get -H "X-MyHeader: 12345"
+"X-Myheader": "12345"
+```
+
+6. Заголовки відповіді
+
+```text
+curl -I https://httpbin.org/get
+HTTP/2 200
+content-type: application/json
+```
+
+7. TLS через curl
+
+```text
+curl -vI https://httpbin.org/get 2>&1 | grep -E 'TLSv|subject:|subjectAltName|issuer:|expire date|SSL certificate verify'
+TLSv1.3
+SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / id-ecPublicKey
+subject: CN=httpbin.hbin02.postmanlabs.com
+expire date: Feb  3 19:21:39 2027 GMT
+subjectAltName: host "httpbin.org" matched cert's "httpbin.org"
+issuer: C=US; O=Let's Encrypt; CN=YE2
+SSL certificate verify ok
+```
+
+8. Сертифікат
+
+```text
+openssl s_client -connect httpbin.org:443 -servername httpbin.org </dev/null 2>/dev/null | openssl x509 -noout -dates -subject -issuer
+notBefore=Nov  5 19:21:40 2026 GMT
+notAfter=Feb  3 19:21:39 2027 GMT
+subject=CN = httpbin.hbin02.postmanlabs.com
+issuer=C = US, O = Let's Encrypt, CN = YE2
+```
+
+# Flask API
+
 1. Vagrant
 
 ```text
